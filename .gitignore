@@ -1,0 +1,55 @@
+# ===============================
+# Simplicity Studio / EFR32 Project Git Ignore
+# ===============================
+
+# --- Build output ---
+Binaries/
+GNU ARM*/
+*.axf
+*.elf
+*.bin
+*.hex
+*.map
+*.o
+*.obj
+*.out
+
+# --- Auto-generated files ---
+autogen/
+*.dep
+*.d
+*.lst
+*.srec
+
+# --- IDE specific ---
+.settings/
+.metadata/
+.project
+.cproject
+*.launch
+*.slpconf
+*.slccbackup
+*.slcc
+*.pdm
+*.projectlinkstore
+
+# --- Visual Studio Code ---
+.vscode/
+
+# --- Temporary or cache ---
+*.log
+*.tmp
+*.bak
+*.swp
+*.swo
+*.user
+*.lock
+
+# --- OS specific ---
+.DS_Store
+Thumbs.db
+
+# --- Other optional excludes ---
+trashed_modified_files/
+
+# End of .gitignore
