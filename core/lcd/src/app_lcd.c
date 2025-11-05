@@ -1,18 +1,13 @@
-/*
- * lcd.c
- *
- *  Created on: Nov 4, 2024
- *      Author: Phat_Dang
- */
-#include <stdio.h>
 
+#include <stdio.h>
+#include "sl_sleeptimer.h"
 #include "sl_board_control.h"
 #include "em_assert.h"
 #include "glib.h"
 #include "dmd.h"
-
+#include "app_lcd.h"
 #ifndef LCD_MAX_LINES
-#define LCD_MAX_LINES      11
+#define LCD_MAX_LINES 11
 #endif
 
 /*******************************************************************************
@@ -20,14 +15,164 @@
  ******************************************************************************/
 static GLIB_Context_t glibContext;
 static int currentLine = 0;
+static sl_sleeptimer_timer_handle_t lcd_timer;
+
+static volatile bool update_display = false;
+
+volatile DisplayMode_t display_mode = DISPLAY_MAIN;
+
+/*******************************************************************************
+ ***************************  LOCAL FUNCTIONS   ********************************
+ ******************************************************************************/
+
+static void lcd_tick_cb(sl_sleeptimer_timer_handle_t *handle, void *data)
+{
+  (void)handle;
+  (void)data;
+
+  update_display = true;
+}
+
+static void display_screen(void)
+{
+  GLIB_clear(&glibContext);
+  currentLine = 0;
+
+  GLIB_drawStringOnLine(&glibContext, "PROJECT FINAL", currentLine++, GLIB_ALIGN_CENTER, 0, 0, true);
+  currentLine++;
+
+  GLIB_drawStringOnLine(&glibContext, "SENSOR MPU6050", currentLine++, GLIB_ALIGN_CENTER, 0, 0, true);
+  GLIB_drawStringOnLine(&glibContext, "SENSOR AHT20", currentLine++, GLIB_ALIGN_CENTER, 0, 0, true);
+  GLIB_drawStringOnLine(&glibContext, "SENSOR MAX30102", currentLine++, GLIB_ALIGN_CENTER, 0, 0, true);
+
+  currentLine += 1;
+  GLIB_drawStringOnLine(&glibContext, "GROUP: 1", currentLine++, GLIB_ALIGN_CENTER, 0, 0, true);
+  GLIB_drawStringOnLine(&glibContext, "MSSV : 22200173", currentLine++, GLIB_ALIGN_CENTER, 0, 0, true);
+  GLIB_drawStringOnLine(&glibContext, "MSSV : 22200111", currentLine++, GLIB_ALIGN_CENTER, 0, 0, true);
+  GLIB_drawStringOnLine(&glibContext, "MSSV : 22200101", currentLine++, GLIB_ALIGN_CENTER, 0, 0, true);
+  GLIB_drawStringOnLine(&glibContext, "MSSV : 22200164", currentLine++, GLIB_ALIGN_CENTER, 0, 0, true);
+
+  DMD_updateDisplay();
+}
+
+static void display_MPU6050(void)
+{
+  char line[32];
+  GLIB_clear(&glibContext);
+  currentLine = 0;
+
+  GLIB_drawStringOnLine(&glibContext, "SENSOR MPU6050", currentLine++, GLIB_ALIGN_CENTER, 0, 0, true);
+  currentLine++;
+
+  /*  fix cung de test */
+  float accX = 0.12f, accY = -0.03f, accZ = 1.00f; // gia toc (g)
+  float gyroX = 0.5f, gyroY = -0.2f, gyroZ = 0.0f; // van toc goc (deg/s)
+
+  snprintf(line, sizeof(line), "Acceleration X: %.2f g", accX);
+  GLIB_drawStringOnLine(&glibContext, line, currentLine++, GLIB_ALIGN_LEFT, 5, 0, true);
+
+  snprintf(line, sizeof(line), "Acceleration Y: %.2f g", accY);
+  GLIB_drawStringOnLine(&glibContext, line, currentLine++, GLIB_ALIGN_LEFT, 5, 0, true);
+
+  snprintf(line, sizeof(line), "Acceleration Z: %.2f g", accZ);
+  GLIB_drawStringOnLine(&glibContext, line, currentLine++, GLIB_ALIGN_LEFT, 5, 0, true);
+
+  currentLine++;
+
+  snprintf(line, sizeof(line), "Gyroscope X: %.1f d/s", gyroX);
+  GLIB_drawStringOnLine(&glibContext, line, currentLine++, GLIB_ALIGN_LEFT, 5, 0, true);
+
+  snprintf(line, sizeof(line), "Gyroscope Y: %.1f d/s", gyroY);
+  GLIB_drawStringOnLine(&glibContext, line, currentLine++, GLIB_ALIGN_LEFT, 5, 0, true);
+
+  snprintf(line, sizeof(line), "Gyroscope Z: %.1f d/s", gyroZ);
+  GLIB_drawStringOnLine(&glibContext, line, currentLine++, GLIB_ALIGN_LEFT, 5, 0, true);
+
+  currentLine += 2;
+
+  DMD_updateDisplay();
+}
+
+static void display_AHT20(void)
+{
+  char line[32];
+  GLIB_clear(&glibContext);
+  currentLine = 0;
+
+  GLIB_drawStringOnLine(&glibContext, "SENSOR AHT20", currentLine++, GLIB_ALIGN_CENTER, 0, 0, true);
+  currentLine++;
+
+  float temperature = 27.5f; // °C
+  float humidity = 62.3f;    // %
+
+  snprintf(line, sizeof(line), "Temperature: %.1f C", temperature);
+  GLIB_drawStringOnLine(&glibContext, line, currentLine++, GLIB_ALIGN_LEFT, 5, 0, true);
+
+  snprintf(line, sizeof(line), "Humidity: %.1f %%", humidity);
+  GLIB_drawStringOnLine(&glibContext, line, currentLine++, GLIB_ALIGN_LEFT, 5, 0, true);
+
+  currentLine += 2;
+  GLIB_drawStringOnLine(&glibContext, "Status: OK", currentLine++, GLIB_ALIGN_LEFT, 5, 0, true);
+
+  DMD_updateDisplay();
+}
+static void display_MAX30102(void)
+{
+  char line[32];
+  GLIB_clear(&glibContext);
+  currentLine = 0;
+
+  GLIB_drawStringOnLine(&glibContext, "SENSOR MAX30102", currentLine++, GLIB_ALIGN_CENTER, 0, 0, true);
+  currentLine++;
+
+  uint8_t heart_rate = 74;
+  float spo2 = 98.2f;
+
+  snprintf(line, sizeof(line), "Heart rate: %d bpm", heart_rate);
+  GLIB_drawStringOnLine(&glibContext, line, currentLine++, GLIB_ALIGN_LEFT, 5, 0, true);
+
+  snprintf(line, sizeof(line), "SpO2: %.1f %%", spo2);
+  GLIB_drawStringOnLine(&glibContext, line, currentLine++, GLIB_ALIGN_LEFT, 5, 0, true);
+
+  currentLine += 2;
+  GLIB_drawStringOnLine(&glibContext, "Status: OK", currentLine++, GLIB_ALIGN_LEFT, 5, 0, true);
+
+  DMD_updateDisplay();
+}
+
+static void display_update(void)
+{
+  switch (display_mode)
+  {
+  case DISPLAY_MAIN:
+    display_screen();
+    break;
+
+  case DISPLAY_MPU6050:
+    display_MPU6050();
+    break;
+
+  case DISPLAY_AHT20:
+    display_AHT20();
+    break;
+
+  case DISPLAY_MAX30102:
+    display_MAX30102();
+    break;
+
+  default:
+    display_screen();
+    break;
+  }
+}
 
 /*******************************************************************************
  **************************   GLOBAL FUNCTIONS   *******************************
  ******************************************************************************/
 
-/***************************************************************************//**
+/***************************************************************************/ /**
  * Initialize example.
- ******************************************************************************/
+  ******************************************************************************/
 void memlcd_app_init(void)
 {
   uint32_t status;
@@ -47,30 +192,24 @@ void memlcd_app_init(void)
   glibContext.backgroundColor = White;
   glibContext.foregroundColor = Black;
 
-  /* Fill lcd with background color */
+  /* Clear LCD */
   GLIB_clear(&glibContext);
+  GLIB_setFont(&glibContext, (GLIB_Font_t *)&GLIB_FontNarrow6x8);
 
-  /* Use Narrow font */
-  GLIB_setFont(&glibContext, (GLIB_Font_t *) &GLIB_FontNarrow6x8);
+  display_screen();
 
-  /* Draw text on the memory lcd display*/
-  GLIB_drawStringOnLine(&glibContext,
-                        "LAB 3 SPI",
-                        currentLine++,
-                        GLIB_ALIGN_LEFT,
-                        5,
-                        5,
-                        true);
-
-  DMD_updateDisplay();
+  status = sl_sleeptimer_start_periodic_timer_ms(&lcd_timer, 1000, lcd_tick_cb, NULL, 0, 0);
+  EFM_ASSERT(status == SL_STATUS_OK);
 }
 
-
-/***************************************************************************//**
- * Ticking function.
+/***************************************************************************/ /**
+ Ticking function
  ******************************************************************************/
 void memlcd_app_process_action(void)
 {
-  return;
+  if (update_display)
+  {
+    update_display = false;
+    display_update();
+  }
 }
-
